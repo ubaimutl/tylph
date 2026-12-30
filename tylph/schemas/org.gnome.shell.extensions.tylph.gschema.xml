@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.tylph" path="/org/gnome/shell/extensions/tylph/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enable Tylph</summary>
+      <description>Master toggle for inline predictions and autocorrect.</description>
+    </key>
+
+    <key name="inline-suggestions-enabled" type="b">
+      <default>true</default>
+      <summary>Enable inline predictive text</summary>
+      <description>Show light gray inline word and phrase predictions ahead of the caret.</description>
+    </key>
+
+    <key name="next-word-predictions-enabled" type="b">
+      <default>true</default>
+      <summary>Enable next-word predictions</summary>
+      <description>Suggest the next likely word or phrase after pressing Space.</description>
+    </key>
+
+    <key name="multi-word-phrases-enabled" type="b">
+      <default>true</default>
+      <summary>Enable multi-word phrase completions</summary>
+      <description>Suggest short natural phrases (e.g. "you doing", "so much", "as possible").</description>
+    </key>
+
+    <key name="autocorrect-enabled" type="b">
+      <default>true</default>
+      <summary>Enable automatic spelling correction</summary>
+      <description>Automatically fix high-confidence typos when finishing a word with Space or punctuation.</description>
+    </key>
+
+    <key name="auto-capitalize-i" type="b">
+      <default>true</default>
+      <summary>Auto-capitalize standalone "i"</summary>
+      <description>Automatically capitalize standalone "i" to "I" in English.</description>
+    </key>
+
+    <key name="autocorrect-show-pill" type="b">
+      <default>true</default>
+      <summary>Show correction and undo pill</summary>
+      <description>Display a compact pill for clear typos and recent autocorrections.</description>
+    </key>
+
+    <key name="accept-key" type="s">
+      <default>'space'</default>
+      <choices>
+        <choice value="space"/>
+        <choice value="tab"/>
+        <choice value="right"/>
+      </choices>
+      <summary>Key to accept inline prediction</summary>
+      <description>Space accepts settled predictions. Tab can also accept shorter completions.</description>
+    </key>
+
+    <key name="rendering-mode" type="s">
+      <default>'native'</default>
+      <choices>
+        <choice value="overlay"/>
+        <choice value="auto"/>
+        <choice value="native"/>
+      </choices>
+      <summary>Inline rendering mode</summary>
+      <description>Native preedit lets the app position suggestions. Automatic prefers the overlay and can fall back to native preedit in Firefox and GTK4.</description>
+    </key>
+
+    <key name="browser-geometry-enabled" type="b">
+      <default>false</default>
+      <summary>Use browser accessibility geometry</summary>
+      <description>Ask AT-SPI for caret offsets, character and field bounds, fonts and colors in the focused browser. GNOME may enable system-wide toolkit accessibility and leave it enabled.</description>
+    </key>
+
+    <key name="min-prefix-length" type="i">
+      <default>2</default>
+      <range min="1" max="5"/>
+      <summary>Minimum prefix length</summary>
+      <description>Minimum number of characters typed before showing word completions.</description>
+    </key>
+
+    <key name="show-tab-hint" type="b">
+      <default>false</default>
+      <summary>Show accept key hint badge</summary>
+      <description>Optionally render a small keycap badge next to Shell overlay ghost text.</description>
+    </key>
+
+    <key name="show-panel-indicator" type="b">
+      <default>true</default>
+      <summary>Show top bar indicator</summary>
+      <description>Display a compact Tylph menu button in the GNOME top panel.</description>
+    </key>
+
+    <key name="ghost-opacity" type="i">
+      <default>50</default>
+      <range min="35" max="100"/>
+      <summary>Suggestion opacity</summary>
+      <description>Opacity of suggested text in the overlay and verified Firefox preedit ranges.</description>
+    </key>
+
+    <key name="baseline-offset" type="i">
+      <default>0</default>
+      <range min="-8" max="8"/>
+      <summary>Vertical baseline offset</summary>
+      <description>Fine-tune vertical alignment of overlay ghost text in pixels.</description>
+    </key>
+
+    <key name="font-scale-percent" type="i">
+      <default>76</default>
+      <range min="55" max="110"/>
+      <summary>Overlay font scale percentage</summary>
+      <description>At 76%, use the measured editor font size or estimate it from the caret height.</description>
+    </key>
+
+    <key name="language" type="s">
+      <default>'system'</default>
+      <summary>Typing language</summary>
+      <description>Use the system language, follow enabled keyboard layouts with auto, or select a language code.</description>
+    </key>
+
+    <key name="additional-languages" type="as">
+      <default>[]</default>
+      <summary>Additional typing languages</summary>
+    </key>
+
+    <key name="pack-revision" type="u">
+      <default>0</default>
+      <summary>Reload local vocabulary after installing or deleting a pack</summary>
+    </key>
+
+    <key name="excluded-apps" type="as">
+      <default>['org.gnome.Ptyxis', 'org.gnome.Terminal', 'com.mitchellh.ghostty', 'Alacritty', 'kitty', 'foot', 'org.wezfurlong.wezterm', 'code', 'dev.zed.Zed', 'org.gnome.Console']</default>
+      <summary>Excluded applications</summary>
+      <description>List of application IDs or WM classes where Tylph stays paused.</description>
+    </key>
+
+    <key name="learn-personal-words" type="b">
+      <default>true</default>
+      <summary>Learn from typing</summary>
+      <description>Adapt local word, bigram, and trigram rankings from non-sensitive fields.</description>
+    </key>
+
+    <key name="learning-reset" type="u">
+      <default>0</default>
+      <summary>Notify the running extension when learned words are cleared</summary>
+    </key>
+
+    <key name="debug-logging" type="b">
+      <default>false</default>
+      <summary>Debug logging</summary>
+      <description>Log startup, rendering changes and browser positioning failures to the journal.</description>
+    </key>
+  </schema>
+</schemalist>

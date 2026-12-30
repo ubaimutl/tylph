@@ -1,0 +1,86 @@
+.tylph-ghost-container {
+    spacing: 5px;
+    padding: 0;
+    margin: 0;
+}
+
+.tylph-tab-hint {
+    font-size: 9px;
+    font-weight: 600;
+    padding: 1px 4px;
+    border-radius: 4px;
+    border: 1px solid rgba(134, 134, 139, 0.35);
+    margin: 0;
+}
+
+.tylph-tab-hint.tylph-surface-dark {
+    color: rgba(235, 235, 245, 0.72);
+    background-color: rgba(44, 44, 46, 0.72);
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.tylph-tab-hint.tylph-surface-light {
+    color: rgba(60, 60, 67, 0.72);
+    background-color: rgba(242, 242, 247, 0.88);
+    border-color: rgba(0, 0, 0, 0.14);
+}
+
+.tylph-pill {
+    spacing: 6px;
+    padding: 3px 9px;
+    border-radius: 8px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(128, 128, 128, 0.22);
+}
+
+.tylph-pill.tylph-surface-dark {
+    background-color: rgba(40, 40, 44, 0.95);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #f5f5f7;
+}
+
+.tylph-pill.tylph-surface-light {
+    background-color: rgba(252, 252, 254, 0.97);
+    border-color: rgba(0, 0, 0, 0.12);
+    color: #1c1c1e;
+}
+
+.tylph-pill.tylph-pill-revert.tylph-surface-dark {
+    background-color: rgba(24, 58, 104, 0.95);
+    border-color: rgba(100, 175, 255, 0.45);
+    color: #eef5ff;
+}
+
+.tylph-pill.tylph-pill-revert.tylph-surface-light {
+    background-color: rgba(232, 242, 255, 0.98);
+    border-color: rgba(53, 132, 228, 0.38);
+    color: #15437c;
+}
+
+.tylph-pill-text {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 0;
+    margin: 0;
+}
+
+.tylph-pill-badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 4px;
+    border-radius: 4px;
+}
+
+.tylph-pill.tylph-surface-dark .tylph-pill-badge {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.82);
+}
+
+.tylph-pill.tylph-surface-light .tylph-pill-badge {
+    background-color: rgba(0, 0, 0, 0.08);
+    color: rgba(28, 28, 30, 0.72);
+}
+
+.tylph-panel-app {
+    max-width: 22em;
+}

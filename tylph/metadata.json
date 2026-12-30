@@ -1,0 +1,15 @@
+{
+  "uuid": "tylph@ubai.dev",
+  "name": "Tylph",
+  "description": "Inline predictive text and autocorrect for GNOME on Wayland. Tylph starts with your desktop language and includes offline predictions for 27 languages. Add languages in Preferences. Press Tab to accept, Escape to dismiss, or keep typing.\n\nTylph hooks into GNOME Shell’s input method to process keys and nearby text locally. It skips fields marked sensitive. Local learning is on by default and stores word and phrase counts. You can turn it off, clear history or exclude apps in Preferences. No clipboard access. Only the optional Download button contacts GitHub for a verified word list. No typed text is sent.\n\nOptional precise browser positioning uses AT-SPI for caret and field bounds, offsets, fonts and colors. GNOME may leave toolkit accessibility enabled. App support depends on the text and caret information provided.",
+  "settings-schema": "org.gnome.shell.extensions.tylph",
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "url": "https://github.com/ubaimutl/tylph"
+}
