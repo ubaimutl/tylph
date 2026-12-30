@@ -4,7 +4,7 @@
 
 Tylph brings **inline predictive text and autocorrect** to GNOME on Wayland. It starts in your GNOME desktop language. The 27 included languages work offline, with no account, download, or extra service.
 
-With English selected, type `tomor` and pause. Press **Tab** to finish the word, or keep typing. The suggestion shortens as you type matching letters.
+With English selected, type `tomor` and pause. Press **Tab** to finish the word, or keep typing. Tylph waits for a short pause before showing a new suggestion.
 
 ![Firefox showing the typed prefix “tomor” and suggested ending “row”](docs/screenshots/word-completion.png)
 
@@ -59,10 +59,12 @@ Choose **Preferences → Typing → Inline rendering mode**.
 | Mode | When to use it |
 | --- | --- |
 | **Native preedit** (default) | Let the app position and wrap suggestions. The app sees temporary text before acceptance and may underline it or use its own color. Tylph falls back to the overlay when native preedit is unavailable. |
-| **Shell overlay** | Let GNOME draw the suggestion beside the cursor. The app receives the suggested text only when you accept it. |
-| **Automatic** | Prefer the overlay and switch to native text for Firefox line wraps or missing cursor positions in Firefox and GTK4. |
+| **Shell overlay** | GNOME draws the suggestion beside the cursor and shortens it as you type matching letters. The app receives the text only when you accept. If the word won’t fit, Tylph hides it. |
+| **Automatic** | Prefer the overlay. At the end of a field, use native text for Firefox line wraps or missing cursor positions in Firefox and GTK4. |
 
-**In Firefox**, try **Automatic** with **Precise browser positioning** if suggestions drift when a chat box grows or a line wraps. No browser extension is needed.
+**In Firefox**, start with **Native preedit** for placement and line wrapping. Turn on **Precise browser positioning** to let Tylph dim the suggestion using **Suggestion opacity**. Firefox still controls the underline. If Tylph can’t verify where the suggested letters are, Firefox keeps its own styling.
+
+For **Shell overlay**, precise positioning uses the editor’s font and the location of the last typed character. Tylph skips the suggestion if Firefox can’t confirm its position. No browser extension is needed.
 
 Precise positioning is off by default. It uses GNOME’s accessibility service to check cursor location, field bounds, and text styling in supported browsers. It does not request the text through that service. **GNOME may leave system-wide toolkit accessibility enabled** after you turn the option off.
 

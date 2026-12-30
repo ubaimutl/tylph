@@ -14,11 +14,11 @@ const ACCEPT_KEYS = [
 
 const RENDERING_MODES = [
     {id: 'overlay', label: 'Shell overlay',
-        hint: 'GNOME draws the suggestion beside the cursor. The app receives it only when you accept.'},
+        hint: 'GNOME draws the suggestion if it fits beside the cursor. The app receives it only when you accept.'},
     {id: 'auto', label: 'Automatic',
         hint: 'Prefers the overlay. Switches to native preedit for Firefox line wraps or missing cursor positions in Firefox and GTK4.'},
     {id: 'native', label: 'Native preedit',
-        hint: 'The app positions and styles the suggestion as temporary text. Tylph uses the overlay if native preedit is unavailable.'},
+        hint: 'The app positions and wraps temporary text. Precise browser positioning can dim Firefox suggestions. The app controls underlining.'},
 ];
 
 export default class TylphPreferences extends ExtensionPreferences {
