@@ -17,6 +17,8 @@
   textarea { font-family: "Noto Sans", sans-serif; resize: vertical }
   [contenteditable] { white-space: pre-wrap; overflow-wrap: anywhere }
   #large { font: 48px/1.2 "Liberation Serif", serif }
+  #blocks { width: min(100%, 392px); font: 16px/28px Arial, sans-serif; padding: 12px 21px }
+  #blocks p:last-child { margin: 0 }
   .bottom { display: flex; align-items: end; min-height: 165px; border-radius: 18px;
     background: #131314; padding: 16px }
   #chat { color: #e3e3e3; background: #1e1f20; border-color: #505255; border-radius: 22px;
@@ -34,6 +36,8 @@
 <textarea id="multi" rows="3" autocomplete="off">This field has three lines.
 Try typing on the last one.
 I can meet you</textarea>
+<div class="label" id="blocks-label">Rich text with separate paragraphs</div>
+<div id="blocks" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="blocks-label"><p>First line here</p><p>I can’t wait to see you again. Please join me</p></div>
 <div class="label" id="large-label">Large serif text</div>
 <div id="large" contenteditable="true" role="textbox" aria-labelledby="large-label">I can meet you</div>
 <div class="label" id="chat-label">Chat box that grows upward</div>

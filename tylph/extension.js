@@ -6,6 +6,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {matchingExclusion} from './engine/appExclusions.js';
 import {enabledLanguages, resolveLanguage} from './engine/languages.js';
 import {CaretTracker} from './engine/caretTracker.js';
+import {overlayAnchor} from './engine/placement.js';
 import {advancePreview, confirmsPreview, partialNextWord, suggestionDelay} from './engine/continuation.js';
 import {Predictor} from './engine/predictor.js';
 import {SpellChecker} from './engine/spellcheck.js';
@@ -107,6 +108,8 @@ export default class TylphExtension extends Extension {
                     this._clearSuggestions();
                 const fontSizePx = this._overlay.estimateFontSizePx(this._caret.lastRawRect);
                 this._caret.onSurrounding(change, fontSizePx);
+                if (pending && !this._tracker.hasPendingTypedChars)
+                    this._browserCaret.refresh();
                 this._scheduleEvaluate();
             },
             onContentTypeChanged: () => {
@@ -314,7 +317,9 @@ export default class TylphExtension extends Extension {
     _getEstimatedCaret(state = this._tracker.getState()) {
         const fontSizePx = this._overlay.estimateFontSizePx(this._caret.lastRawRect);
         const estimate = this._caret.getEstimatedCaret(fontSizePx);
-        return this._browserCaret.resolve(estimate, state.cursor, global.display.focus_window);
+        const caret = this._browserCaret.resolve(estimate, state.cursor, global.display.focus_window);
+        return overlayAnchor(caret, this._inputHook.getFocusedToolkit(),
+            this._settings.get_boolean('browser-geometry-enabled'));
     }
 
     _isSecondaryAcceptKey(keyval) {
@@ -588,13 +593,16 @@ export default class TylphExtension extends Extension {
         const fontSizePx = this._overlay.estimateFontSizePx(cursor);
         const valid = this._caret.onCursorLocation(cursor, fontSizePx,
             GLib.get_monotonic_time(), this._tracker.pendingTypedString.length > 0);
+        const moved = prev && (prev.x !== cursor.x || prev.y !== cursor.y ||
+            prev.height !== cursor.height || prev.width !== cursor.width);
+        if (valid && moved && this._currentSuggestion?.caret?.object)
+            this._browserCaret.refresh(12);
         if (this._inputHook.nativePreeditText !== null)
             return;
 
         const sameLineStep = this._preview && prev && prev.y === cursor.y &&
             prev.height === cursor.height && cursor.x >= prev.x && cursor.x - prev.x <= 2 * prev.height;
-        if (!valid || (!sameLineStep && !this._currentSuggestion?.caret?.object && prev &&
-            (prev.x !== cursor.x || prev.y !== cursor.y || prev.height !== cursor.height || prev.width !== cursor.width)))
+        if (!valid || (!sameLineStep && !this._currentSuggestion?.caret?.object && moved))
             this._clearSuggestions();
         if (valid)
             this._scheduleEvaluate();

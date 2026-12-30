@@ -8,7 +8,7 @@ const REGISTRY = 'org.a11y.atspi.Registry';
 const REGISTRY_PATH = '/org/a11y/atspi/registry';
 const EVENT = 'Object:TextCaretMoved';
 const WINDOW_COORDS = 1;
-const LAYOUT_DELAYS = [90, 180];
+const LAYOUT_DELAYS = [80, 190];
 
 function call(bus, name, path, iface, method, params, cancellable, timeout = 150) {
     return new Promise((resolve, reject) => {
@@ -53,6 +53,7 @@ export class BrowserCaret {
         this._typing = typing;
         this._sample = null;
         if (!typing) {
+            this._target = null;
             this._verified = null;
             this._offsets = new ParagraphOffsets();
         }
@@ -69,7 +70,7 @@ export class BrowserCaret {
         this._cancellable = cancel;
         this._listen(cancel).catch(() => {
             if (!cancel.is_cancelled()) {
-                this._log('Browser geometry unavailable, using Wayland');
+                this._log('Browser geometry unavailable');
                 this.stop();
             }
         });
@@ -90,9 +91,8 @@ export class BrowserCaret {
                 if (!this._typing || cancel.is_cancelled())
                     return;
                 const offset = args.get_child_value(1).get_int32();
-                if (offset > 0)
-                    this._measure(bus, sender, path, offset, cancel).catch(() => {
-                    });
+                if (offset > 0 || (sender === this._sender && path === this._target?.path))
+                    this._measure(bus, sender, path, offset, cancel);
             });
         await call(bus, REGISTRY, REGISTRY_PATH, REGISTRY, 'RegisterEvent',
             new GLib.Variant('(sass)', [EVENT, [], '']), cancel, 1500);
@@ -105,54 +105,77 @@ export class BrowserCaret {
         }
     }
 
+    refresh(delay = 24, pass = 1) {
+        if (!this._target || !this._typing)
+            return;
+        this._cancelRefresh();
+        const {sender, path} = this._target;
+        this._refreshId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+            this._refreshId = 0;
+            this._measure(this._bus, sender, path, null, this._cancellable, pass);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     async _measure(bus, sender, path, offset, cancel, pass = 0) {
         const revision = this._revision;
         if (sender !== this._sender) {
             const [pid] = await call(bus, 'org.freedesktop.DBus', '/org/freedesktop/DBus',
                 'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
-                new GLib.Variant('(s)', [sender]), cancel);
+                new GLib.Variant('(s)', [sender]), cancel).catch(() => []);
             if (pid !== this._pid || revision !== this._revision)
                 return;
             this._sender = sender;
         }
 
+        this._cancelRefresh();
+        this._target = {sender, path};
+        const object = sender + path;
+        if (object !== this._sample?.object || (offset !== null && offset !== this._sample.offset))
+            this._sample = null;
         const request = ++this._revision;
+        const sample = await this._read(bus, sender, path, offset, cancel, pass);
+        if (request !== this._revision)
+            return;
+        if (pass < LAYOUT_DELAYS.length)
+            this.refresh(LAYOUT_DELAYS[pass], pass + 1);
+        this._sample = sample && {...sample, object, rechecked: pass > 0};
+        this._onUpdate();
+    }
+
+    async _read(bus, sender, path, offset, cancel, pass) {
+        const revision = this._revision;
+        const property = name => call(bus, sender, path, 'org.freedesktop.DBus.Properties', 'Get',
+            new GLib.Variant('(ss)', ['org.a11y.atspi.Text', name]), cancel)
+            .then(([value]) => value.unpack());
+        if (offset === null)
+            offset = await property('CaretOffset').catch(() => 0);
+        if (offset <= 0 || revision !== this._revision)
+            return null;
+
         const character = index => call(bus, sender, path, 'org.a11y.atspi.Text',
             'GetCharacterExtents', new GLib.Variant('(iu)', [index, WINDOW_COORDS]), cancel);
         const length = pass > 0 ? this._nativeLength() : 0;
-        const [glyph, [field], attributes, range, position] = await Promise.all([
+        const result = await Promise.all([
             character(offset - 1),
             call(bus, sender, path, 'org.a11y.atspi.Component', 'GetExtents',
                 new GLib.Variant('(u)', [WINDOW_COORDS]), cancel),
             call(bus, sender, path, 'org.a11y.atspi.Text', 'GetAttributeRun',
-                new GLib.Variant('(ib)', [offset - 1, true]), cancel, 50).catch(() => null),
+                new GLib.Variant('(ib)', [offset - 1, true]), cancel).catch(() => null),
             length ? Promise.all([character(offset), character(offset + length - 1)])
                 .catch(() => null) : null,
-            pass > 0 ? call(bus, sender, path, 'org.freedesktop.DBus.Properties', 'Get',
-                new GLib.Variant('(ss)', ['org.a11y.atspi.Text', 'CaretOffset']), cancel)
-                .catch(() => null) : null,
-        ]);
-        if (request !== this._revision || cancel.is_cancelled())
-            return;
-        const stable = position?.[0]?.unpack() === offset;
-        if (position && !stable) {
-            this._sample = null;
-            this._onUpdate();
-            return;
-        }
-        const style = editorStyle(attributes?.[0]);
-        const native = stable && range && attributes?.[2] === offset + length ? {range, length} : null;
-        this._sample = {offset, glyph, field, object: sender + path, style, native, stable};
-        this._cancelRefresh();
-        if (pass < LAYOUT_DELAYS.length) {
-            this._refreshId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, LAYOUT_DELAYS[pass], () => {
-                this._refreshId = 0;
-                if (request === this._revision && (pass === 0 || this._verified?.object === sender + path))
-                    this._measure(bus, sender, path, offset, cancel, pass + 1).catch(() => {});
-                return GLib.SOURCE_REMOVE;
-            });
-        }
-        this._onUpdate();
+            property('CaretOffset'),
+        ]).catch(() => null);
+        if (!result)
+            return null;
+        const [glyph, [field], attributes, range, position] = result;
+        const stable = position === offset;
+        if (!stable || glyph[3] <= 0 || field[3] <= 0)
+            return null;
+        const style = editorStyle(attributes?.[0]) ??
+            (this._verified?.object === sender + path ? this._verified.style : null);
+        const native = range && attributes?.[2] === offset + length ? {range, length} : null;
+        return {offset, glyph, field, style, native, stable};
     }
 
     resolve(estimate, cursor, win, expectedOffset = null) {

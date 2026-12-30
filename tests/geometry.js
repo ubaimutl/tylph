@@ -1,4 +1,6 @@
-import {nativeRange, ParagraphOffsets, resolveBrowserCaret} from '../tylph/engine/placement.js';
+import {
+    caretBounds, ghostPlacement, nativeRange, overlayAnchor, ParagraphOffsets, resolveBrowserCaret,
+} from '../tylph/engine/placement.js';
 import {editorStyle, fitFont, fontDescription} from '../tylph/engine/typography.js';
 import {CaretTracker} from '../tylph/engine/caretTracker.js';
 
@@ -73,7 +75,29 @@ export function runGeometryTests(equal) {
         558, 'move with a verified composer after layout');
     const doubled = {...chat, glyph: chat.glyph.map(x => x * 2), field: chat.field.map(x => x * 2)};
     equal(resolveBrowserCaret(end, doubled, 40, frame, frame, 1.5),
-        reflow, 'integer backing buffer on fractional monitor');
+        {...reflow, transform: {...reflow.transform, factor: 2}}, 'integer backing buffer on fractional monitor');
+    const shadow = {...frame, x: -8, y: 25};
+    const shifted = {...end, x: 300, y: 578};
+    equal(resolveBrowserCaret(shifted, chat, 40, shadow, frame, 1, reflow),
+        reflow, 'reflow cannot switch to the closer shadow origin');
+    const editor = {...reflow, object: 'chat'};
+    const bounds = caretBounds(editor, frame);
+    equal(bounds, {left: 227, top: 562, right: 555, bottom: 610}, 'all four field edges');
+    equal(caretBounds({...editor, x: 226}, frame), null, 'left of the editor');
+    equal(caretBounds({...editor, y: 561}, frame), null, 'above the editor');
+    equal(caretBounds({...editor, y: 588}, frame), null, 'below the editor');
+    equal(ghostPlacement(editor, bounds, 23, 2), null, 'do not offset a suggestion below the field');
+    equal(ghostPlacement(editor, bounds, 23, 0),
+        {x: 308, y: 586, maxWidth: 247}, 'verified glyph ends at the first free pixel');
+    equal(overlayAnchor(editor, 'firefox', true), editor, 'use a verified glyph');
+    equal(overlayAnchor(end, 'firefox', true), null, 'no guessed Firefox line with precise positioning');
+    const lag = {...end, unmeasuredChars: 'a'};
+    equal(overlayAnchor(lag, 'firefox', false), lag, 'allow a single Gecko pre-key rectangle');
+    equal(overlayAnchor({...lag, unmeasuredChars: 'ab'}, 'firefox', false), null, 'skip a stale line');
+    for (const toolkit of ['gtk4', 'chromium']) {
+        equal(overlayAnchor(lag, toolkit, false), null, toolkit + ' waits for layout');
+        equal(overlayAnchor(end, toolkit, false), end, toolkit + ' uses a complete layout');
+    }
 
     const offsets = new ParagraphOffsets();
     const paragraph = (offset, cursor, object = 'field', stable = false) =>
@@ -85,6 +109,12 @@ export function runGeometryTests(equal) {
     equal(paragraph(86, 20, 'new'), false, 'no cross-field offset reuse');
     equal(paragraph(86, 20, 'new', true), true, 'coalesced edits confirmed by settled offset');
     equal(paragraph(19, 20, 'new', true), false, 'pending browser offset rejected');
+    const blocks = new ParagraphOffsets();
+    equal(blocks.match('reply', 7, 51, true), false, 'block offset needs confirmation');
+    equal(blocks.match('reply', 7, 51, true, true), true, 'settled rich editor block offset');
+    equal(blocks.match('reply', 7, 52, true, true), false, 'old glyph after new input');
+    equal(blocks.match('reply', 8, 52, true), true, 'fresh glyph in the same paragraph');
+    equal(blocks.match('other', 8, 52, true), false, 'block adjustment stays in its own field');
 
     const a = [308, 553, 7, 23];
     const b = [324, 553, 13, 23];

@@ -163,7 +163,8 @@ equal(resolveBrowserCaret(estimate, wrapped, 18, frame, frame, 1), estimate, 'la
 equal(resolveBrowserCaret(estimate, {...wrapped, glyph: [0, 0, 0, 0]}, 19, frame, frame, 1),
     estimate, 'missing metrics fallback');
 const scaled = {...wrapped, glyph: wrapped.glyph.map(x => x * 2), field: wrapped.field.map(x => x * 2)};
-equal(resolveBrowserCaret(estimate, scaled, 19, frame, frame, 2), exact, 'scaled browser geometry');
+equal(resolveBrowserCaret(estimate, scaled, 19, frame, frame, 2),
+    {...exact, transform: {...exact.transform, factor: 2}}, 'scaled browser geometry');
 equal(ghostPlacement(exact, caretBounds(exact, frame), 25, 0), {x: 149, y: 251, maxWidth: 190},
     'line-centered text inside editor');
 equal(caretBounds({...estimate, y: 5}, frame), null, 'never pin above-window cursor to panel');
