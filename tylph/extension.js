@@ -61,11 +61,15 @@ export default class TylphExtension extends Extension {
         this._overlay = new GhostOverlay(this._settings, () => this._resetTransientState());
         this._caret = new CaretTracker((text, fontSizePx) =>
             this._overlay.measureTextWidth(text, fontSizePx));
-        this._browserCaret = new BrowserCaret(() => this._onBrowserCaret(), () => {
+        const nativeLength = () => {
             const text = this._inputHook?.nativePreeditText;
             return text && this._tracker.atBufferEnd && this._inputHook.getFocusedToolkit() === 'firefox'
                 ? Array.from(text).length : 0;
-        }, msg => this._debug(msg));
+        };
+        this._browserCaret = new BrowserCaret(
+            () => this._onBrowserCaret(), nativeLength,
+            () => this._useNativePreedit() ? 0 : this._tracker.getState().wordLength,
+            msg => this._debug(msg));
         this._pendingInsertion = null;
 
         this._currentSuggestion = null;
@@ -753,8 +757,10 @@ export default class TylphExtension extends Extension {
         this._currentCorrection = correction;
         if (suggestion) {
             this._overlay.hidePillIfMode('correct');
-            const needsWrap = autoNative && caret?.object &&
-                !this._overlay.fitsInline(suggestion.suffix, caret);
+            const displayFontPx = !useNative && caret
+                ? this._overlay.estimateFontSizePx(caret, state.currentWord) : null;
+            const needsWrap = displayFontPx && autoNative && caret.object &&
+                !this._overlay.fitsInline(suggestion.suffix, caret, displayFontPx);
             if ((useNative || needsWrap) && this._inputHook.showNativePreedit(suggestion.suffix)) {
                 this._overlay.hideGhost();
                 if (caret?.native)
@@ -766,7 +772,6 @@ export default class TylphExtension extends Extension {
 
             this._inputHook.clearNativePreedit();
             if (caret) {
-                const displayFontPx = this._overlay.estimateFontSizePx(caret);
                 const hint = spaceMode && !suggestion.spaceSafe ? 'Tab' : null;
                 const shown = this._overlay.showGhost(suggestion.suffix, caret, displayFontPx, hint);
                 if (shown) {

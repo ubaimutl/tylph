@@ -3,11 +3,12 @@ import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
+import PangoCairo from 'gi://PangoCairo';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {isCaretRect} from '../engine/caretTracker.js';
 import {caretBounds, ghostPlacement} from '../engine/placement.js';
-import {fitFont, fontDescription} from '../engine/typography.js';
+import {fitFont, fontDescription, matchAdvance} from '../engine/typography.js';
 
 const SHELL_MAJOR = Number.parseInt(Config.PACKAGE_VERSION, 10);
 const REVERT_PILL_MS = 3200;
@@ -80,11 +81,17 @@ export class GhostOverlay {
             ...boxOrientation(false),
         });
 
-        this._ghostLabel = new Clutter.Text({
-            text: '',
-            reactive: false,
-            ellipsize: Pango.EllipsizeMode.END,
-            y_align: Clutter.ActorAlign.CENTER,
+        this._context = PangoCairo.FontMap.get_default().create_context();
+        this._context.set_round_glyph_positions(false);
+        this._layout = Pango.Layout.new(this._context);
+        this._layout.set_single_paragraph_mode(true);
+        this._ghostLabel = new St.DrawingArea({reactive: false, y_align: Clutter.ActorAlign.CENTER});
+        this._ghostLabel.connect('repaint', area => {
+            const cr = area.get_context();
+            const [r, g, b] = this._color;
+            cr.setSourceRGB(r / 255, g / 255, b / 255);
+            PangoCairo.show_layout(cr, this._layout);
+            cr.$dispose();
         });
         this._ghostBox.add_child(this._ghostLabel);
 
@@ -202,27 +209,35 @@ export class GhostOverlay {
         return this._isMonospaceFocusWindow() ? this._monoFontFamily : this._fontFamily;
     }
 
-    estimateFontSizePx(cursorRect) {
+    estimateFontSizePx(cursorRect, prefix = '') {
         if (!cursorRect || cursorRect.height <= 0)
             return this._systemFontPx;
         const fontScalePct = Math.max(55, Math.min(110, this._settings.get_int('font-scale-percent')));
-        const {height, style} = cursorRect;
+        const {height, style, span} = cursorRect;
         const family = this._activeFontFamily();
         const px = style?.px ?? (this._isMonospaceFocusWindow() ? this._monoFontPx : this._systemFontPx);
         const key = [style?.family ?? family, px, style?.weight, style?.italic].join('|');
         if (this._fontMetrics?.key !== key) {
-            const layout = Pango.Layout.new(this._ghostLabel.get_pango_context());
+            const layout = Pango.Layout.new(this._context);
             layout.set_font_description(fontDescription(family, px, style));
             layout.set_text('Mg', -1);
             this._fontMetrics = {key, height: layout.get_pixel_size()[1]};
         }
         const measured = this._fontMetrics.height;
         const useFont = style?.px || Math.abs(height - measured) <= 1;
-        return fitFont(height, fontScalePct, useFont ? {px} : null, measured);
+        const size = fitFont(height, fontScalePct, useFont ? {px} : null, measured);
+        if (!span || !style?.family || Array.from(prefix).length < span.count)
+            return size;
+        const layout = Pango.Layout.new(this._context);
+        const base = fitFont(height, 76, style, measured);
+        layout.set_font_description(fontDescription(family, base, style));
+        layout.set_text(Array.from(prefix).slice(-span.count).join(''), -1);
+        const [width] = layout.get_size();
+        return matchAdvance(size, span.width / cursorRect.transform.factor, width / Pango.SCALE);
     }
 
-    fitsInline(suffix, caret) {
-        const width = this.measureTextWidth(suffix, this.estimateFontSizePx(caret), caret.style);
+    fitsInline(suffix, caret, fontSizePx) {
+        const width = this.measureTextWidth(suffix, fontSizePx, caret.style);
         return width + 1 <= caret.fieldRight - caret.x;
     }
 
@@ -234,7 +249,7 @@ export class GhostOverlay {
         if (this._widthCache.has(key))
             return this._widthCache.get(key);
 
-        const layout = Pango.Layout.new(this._ghostLabel.get_pango_context());
+        const layout = Pango.Layout.new(this._context);
         layout.set_font_description(fontDescription(family, fontSizePx, style));
         layout.set_text(text, -1);
         const [widthPx] = layout.get_pixel_size();
@@ -267,61 +282,49 @@ export class GhostOverlay {
         const fontSizePx = fontSizeOverridePx ?? this.estimateFontSizePx(caretRect);
 
         const entering = !this._ghostBox.visible;
-        const sameText = !entering && suffix === this._ghostLabel.text;
+        const sameText = !entering && suffix === this._layout.get_text();
         this._nativeShade.hide();
         const fg = caretRect.style?.foreground;
-        this._ghostLabel.text = suffix;
+        this._layout.set_text(suffix, -1);
+        this._layout.set_width(-1);
         const opacity = fg ? opacityPct : Math.min(opacityPct * 1.65, 65 + opacityPct * 0.35);
         this._ghostLabel.opacity = Math.round((opacity / 100) * 255);
-        const attrs = new Pango.AttrList();
-        const rgb = fg ?? [134, 134, 139];
-        attrs.insert(Pango.attr_foreground_new(...rgb.map(channel => channel * 257)));
-        this._ghostLabel.set_attributes(attrs);
-        this._ghostLabel.set_font_description(
-            fontDescription(this._activeFontFamily(), fontSizePx, caretRect.style));
-
-        if (showHint) {
-            this._tabHint.text = hint ?? this._formatAcceptKeyLabel();
-            this._tabHint.show();
-        } else {
-            this._tabHint.hide();
-        }
-
-        this._ghostBox.width = -1;
-        this._ghostBox.show();
-        this._ghostBox.ensure_style();
-
-        const [, natW] = this._ghostBox.get_preferred_width(-1);
-        const [, natH] = this._ghostBox.get_preferred_height(natW);
-
-        const placement = ghostPlacement(caretRect, bounds, natH, baselineOffset);
-        if (!placement || !natW) {
+        this._color = fg ?? [134, 134, 139];
+        this._layout.set_font_description(fontDescription(this._activeFontFamily(), fontSizePx, caretRect.style));
+        let [width, height] = this._layout.get_pixel_size();
+        let visible = suffix;
+        const placement = ghostPlacement(caretRect, bounds, height, baselineOffset);
+        if (!placement || !width) {
             this.hideGhost();
             return false;
         }
-        let visible = suffix;
-        let clipped = false;
-        if (natW > placement.maxWidth) {
+
+        while (width > placement.maxWidth && visible.lastIndexOf(' ') > 0) {
+            visible = visible.slice(0, visible.lastIndexOf(' '));
+            this._layout.set_text(visible, -1);
+            [width] = this._layout.get_pixel_size();
+        }
+        if (width > placement.maxWidth) {
+            this.hideGhost();
+            return false;
+        }
+        this._ghostLabel.set_size(width, height);
+        this._ghostLabel.queue_repaint();
+        if (showHint) {
+            this._tabHint.text = hint ?? this._formatAcceptKeyLabel();
+            this._tabHint.show();
+            const [, hintWidth] = this._tabHint.get_preferred_width(-1);
+            const [, hintHeight] = this._tabHint.get_preferred_height(hintWidth);
+            if (hintHeight > height || width + hintWidth + 6 > placement.maxWidth)
+                this._tabHint.hide();
+        } else {
             this._tabHint.hide();
-            while (visible.lastIndexOf(' ') > 0 &&
-                this._ghostLabel.get_preferred_width(-1)[1] > placement.maxWidth) {
-                visible = visible.slice(0, visible.lastIndexOf(' '));
-                this._ghostLabel.text = visible;
-            }
-            if (this._ghostLabel.get_preferred_width(-1)[1] > placement.maxWidth) {
-                if (placement.maxWidth < fontSizePx) {
-                    this.hideGhost();
-                    return false;
-                }
-                this._ghostBox.width = placement.maxWidth;
-                clipped = true;
-            }
         }
         const x = this._ghostBox.x;
         const keepX = sameText && this._ghostBox.y === placement.y &&
-            Math.abs(x - placement.x) <= 1 && x >= caretRect.x && x + natW <= bounds.right;
+            Math.abs(x - placement.x) <= 1 && x >= caretRect.x && x + width <= bounds.right;
         this._ghostBox.set_position(keepX ? x : placement.x, placement.y);
-        this._clipped = clipped;
+        this._ghostBox.show();
         if (entering) {
             this._ghostBox.opacity = 150;
             this._ghostBox.ease({
@@ -330,19 +333,20 @@ export class GhostOverlay {
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             });
         }
-        return {suffix: visible, clipped};
+        return {suffix: visible, clipped: visible !== suffix};
     }
 
     advanceGhost(suffix) {
-        if (!this._ghostBox.visible || this._clipped ||
-            this._ghostLabel.get_layout().get_direction(0) !== Pango.Direction.LTR)
+        if (!this._ghostBox.visible || this._layout.get_direction(0) !== Pango.Direction.LTR)
             return false;
 
-        const before = this._ghostLabel.get_preferred_width(-1)[1];
-        this._ghostLabel.text = suffix;
-        const after = this._ghostLabel.get_preferred_width(-1)[1];
+        const [before] = this._layout.get_pixel_size();
+        this._layout.set_text(suffix, -1);
+        const [after] = this._layout.get_pixel_size();
         if (after <= 0 || before <= after)
             return false;
+        this._ghostLabel.width = after;
+        this._ghostLabel.queue_repaint();
         this._ghostBox.x += before - after;
         this._tabHint.hide();
         return true;

@@ -38,9 +38,10 @@ function connect(address, cancellable) {
 }
 
 export class BrowserCaret {
-    constructor(onUpdate, nativeLength, log) {
+    constructor(onUpdate, nativeLength, prefixLength, log) {
         this._onUpdate = onUpdate;
         this._nativeLength = nativeLength;
+        this._prefixLength = prefixLength;
         this._log = log;
         this._pid = 0;
         this._revision = 0;
@@ -156,6 +157,7 @@ export class BrowserCaret {
         const character = index => call(bus, sender, path, 'org.a11y.atspi.Text',
             'GetCharacterExtents', new GLib.Variant('(iu)', [index, WINDOW_COORDS]), cancel);
         const length = pass > 0 ? this._nativeLength() : 0;
+        const count = Math.min(offset, this._prefixLength(), 8);
         const result = await Promise.all([
             character(offset - 1),
             call(bus, sender, path, 'org.a11y.atspi.Component', 'GetExtents',
@@ -164,24 +166,28 @@ export class BrowserCaret {
                 new GLib.Variant('(ib)', [offset - 1, true]), cancel).catch(() => null),
             length ? Promise.all([character(offset), character(offset + length - 1)])
                 .catch(() => null) : null,
+            count >= 4 ? character(offset - count).catch(() => null) : null,
             property('CaretOffset'),
         ]).catch(() => null);
         if (!result)
             return null;
-        const [glyph, [field], attributes, range, position] = result;
+        const [glyph, [field], attributes, range, first, position] = result;
         const stable = position === offset;
         if (!stable || glyph[3] <= 0 || field[3] <= 0)
             return null;
         const style = editorStyle(attributes?.[0]) ??
             (this._verified?.object === sender + path ? this._verified.style : null);
         const native = range && attributes?.[2] === offset + length ? {range, length} : null;
-        return {offset, glyph, field, style, native, stable};
+        const span = first && attributes?.[1] <= offset - count && first[0] < glyph[0] &&
+            first[1] === glyph[1] && first[3] === glyph[3] && first[2] > 0
+            ? {count, width: glyph[0] + glyph[2] - first[0]} : null;
+        return {offset, glyph, field, style, native, span, stable};
     }
 
     resolve(estimate, cursor, win, expectedOffset = null) {
         if (!this._sample || !win || win.get_pid() !== this._pid)
             return estimate;
-        const {object, offset, style, native, glyph} = this._sample;
+        const {object, offset, style, native, glyph, span} = this._sample;
         if (expectedOffset !== null && offset !== expectedOffset)
             return estimate;
         const verified = object === this._verified?.object ? this._verified : null;
@@ -191,7 +197,7 @@ export class BrowserCaret {
             win.get_buffer_rect(), win.get_frame_rect(), scale, verified, this._offsets);
         if (caret === estimate)
             return estimate;
-        this._verified = {...caret, object, offset, style};
+        this._verified = {...caret, object, offset, style, span};
         if (native && native.length === this._nativeLength() && style?.background)
             this._verified.native = nativeRange(caret, glyph, ...native.range, native.length);
         return this._verified;

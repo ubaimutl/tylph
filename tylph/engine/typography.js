@@ -42,3 +42,10 @@ export function fitFont(height, percent, style = null, measuredHeight = 0) {
     }
     return Math.max(8, Math.min(144, Math.round(px * percent / 76)));
 }
+
+export function matchAdvance(px, actual, measured) {
+    const ratio = actual / measured;
+    if (actual < 28 || !Number.isFinite(ratio) || Math.abs(1 - ratio) > 0.1)
+        return px;
+    return Math.max(8, Math.min(144, Math.round(px * ratio * 2) / 2));
+}

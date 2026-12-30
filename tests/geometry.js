@@ -1,7 +1,7 @@
 import {
     caretBounds, ghostPlacement, nativeRange, overlayAnchor, ParagraphOffsets, resolveBrowserCaret,
 } from '../tylph/engine/placement.js';
-import {editorStyle, fitFont, fontDescription} from '../tylph/engine/typography.js';
+import {editorStyle, fitFont, fontDescription, matchAdvance} from '../tylph/engine/typography.js';
 import {CaretTracker} from '../tylph/engine/caretTracker.js';
 
 function line(toolkit) {
@@ -137,6 +137,9 @@ export function runGeometryTests(equal) {
     equal(editorStyle({'bg-color': '256,0,0'}).background, null, 'invalid color ignored');
     equal(fitFont(19, 76, attrs, 19), 16, 'browser face uses reported size');
     equal(fitFont(38, 76, attrs, 19), 32, 'zoomed browser face');
+    equal(matchAdvance(16, 42, 40.89), 16.5, 'fractional browser scale from a measured prefix');
+    equal(matchAdvance(16, 18, 17), 16, 'short prefix cannot calibrate font size');
+    equal(matchAdvance(16, 60, 40.89), 16, 'ignore incompatible browser and Pango widths');
     equal(fitFont(43, 76) >= fitFont(42, 76), true, 'no size collapse at tall carets');
     equal(fitFont(56, 76) > 40, true, 'large fallback text');
 }
