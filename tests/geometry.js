@@ -1,5 +1,5 @@
 import {
-    caretBounds, ghostPlacement, nativeRange, overlayAnchor, ParagraphOffsets, resolveBrowserCaret,
+    caretBounds, ghostPlacement, nativeLines, nativeRange, overlayAnchor, ParagraphOffsets, resolveBrowserCaret,
 } from '../tylph/engine/placement.js';
 import {editorStyle, fitFont, fontDescription, matchAdvance} from '../tylph/engine/typography.js';
 import {CaretTracker} from '../tylph/engine/caretTracker.js';
@@ -126,6 +126,20 @@ export function runGeometryTests(equal) {
         null, 'never shade the typed prefix');
     equal(nativeRange(reflow, chat.glyph, a, [0, 0, 0, 0], 3),
         null, 'missing suffix geometry');
+    const narrow = {...editor, fieldBottom: 650};
+    const wrapped = [a, [227, 585, 9, 23], [236, 585, 12, 23]];
+    const second = {x: 227, y: 618, width: 21, height: 23};
+    equal(nativeLines(narrow, chat.glyph, [a, b], 3),
+        [{x: 308, y: 586, width: 29, height: 23}], 'one native line needs only its two endpoints');
+    equal(nativeLines(narrow, chat.glyph, wrapped, 3),
+        [{x: 308, y: 586, width: 7, height: 23}, second], 'two shades leave the line gap clear');
+    equal(nativeLines(narrow, chat.glyph, wrapped.slice(1), 2), [second], 'whole suffix wraps');
+    equal(nativeLines(editor, chat.glyph, wrapped, 3), null, 'second line outside the field');
+    equal(nativeLines(narrow, chat.glyph, wrapped, 4), null, 'missing a wrapped character');
+    equal(nativeLines(narrow, chat.glyph, [a, wrapped[1], [250, 585, 7, 23]], 3),
+        null, 'unrelated characters between glyphs');
+    equal(nativeLines(narrow, chat.glyph, [a, wrapped[1], [227, 613, 7, 23]], 3),
+        null, 'third line is not a two-line range');
     const attrs = editorStyle({'family-name': 'Liberation Sans', size: '12',
         weight: '700', 'font-style': 'italic', 'fg-color': '227,227,227', 'bg-color': '30,31,32'});
     equal(attrs.px, 16, 'Firefox reports points');

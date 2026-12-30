@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {nativeRange, ParagraphOffsets, resolveBrowserCaret} from '../engine/placement.js';
+import {nativeLines, ParagraphOffsets, resolveBrowserCaret} from '../engine/placement.js';
 import {editorStyle} from '../engine/typography.js';
 
 const REGISTRY = 'org.a11y.atspi.Registry';
@@ -135,7 +135,7 @@ export class BrowserCaret {
         if (object !== this._sample?.object || (offset !== null && offset !== this._sample.offset))
             this._sample = null;
         const request = ++this._revision;
-        const sample = await this._read(bus, sender, path, offset, cancel, pass);
+        const sample = await this._read(bus, sender, path, offset, cancel);
         if (request !== this._revision)
             return;
         if (pass < LAYOUT_DELAYS.length)
@@ -144,7 +144,7 @@ export class BrowserCaret {
         this._onUpdate();
     }
 
-    async _read(bus, sender, path, offset, cancel, pass) {
+    async _read(bus, sender, path, offset, cancel) {
         const revision = this._revision;
         const property = name => call(bus, sender, path, 'org.freedesktop.DBus.Properties', 'Get',
             new GLib.Variant('(ss)', ['org.a11y.atspi.Text', name]), cancel)
@@ -156,7 +156,7 @@ export class BrowserCaret {
 
         const character = index => call(bus, sender, path, 'org.a11y.atspi.Text',
             'GetCharacterExtents', new GLib.Variant('(iu)', [index, WINDOW_COORDS]), cancel);
-        const length = pass > 0 ? this._nativeLength() : 0;
+        const length = this._nativeLength();
         const count = Math.min(offset, this._prefixLength(), 8);
         const result = await Promise.all([
             character(offset - 1),
@@ -177,7 +177,19 @@ export class BrowserCaret {
             return null;
         const style = editorStyle(attributes?.[0]) ??
             (this._verified?.object === sender + path ? this._verified.style : null);
-        const native = range && attributes?.[2] === offset + length ? {range, length} : null;
+        let native = null;
+        if (range && attributes?.[2] === offset + length) {
+            const [begin, end] = range;
+            if (begin[1] === glyph[1] && end[1] === glyph[1]) {
+                native = {range, length};
+            } else if (length <= 16 && revision === this._revision) {
+                const middle = Array.from({length: Math.max(0, length - 2)}, (_, i) =>
+                    character(offset + i + 1));
+                const bounds = await Promise.all(middle).catch(() => null);
+                if (bounds && revision === this._revision && await property('CaretOffset').catch(() => 0) === offset)
+                    native = {range: length === 1 ? [begin] : [begin, ...bounds, end], length};
+            }
+        }
         const span = first && attributes?.[1] <= offset - count && first[0] < glyph[0] &&
             first[1] === glyph[1] && first[3] === glyph[3] && first[2] > 0
             ? {count, width: glyph[0] + glyph[2] - first[0]} : null;
@@ -199,7 +211,7 @@ export class BrowserCaret {
             return estimate;
         this._verified = {...caret, object, offset, style, span};
         if (native && native.length === this._nativeLength() && style?.background)
-            this._verified.native = nativeRange(caret, glyph, ...native.range, native.length);
+            this._verified.native = nativeLines(caret, glyph, native.range, native.length);
         return this._verified;
     }
 

@@ -113,6 +113,46 @@ export function nativeRange(caret, glyph, first, last, length) {
     return {x: caret.x, y: caret.y, width, height: caret.height};
 }
 
+export function nativeLines(caret, glyph, range, length) {
+    const first = range[0];
+    const last = range.at(-1);
+    const single = nativeRange(caret, glyph, first, last, length);
+    if (single)
+        return [single];
+    if (range.length !== length || !caret.transform)
+        return null;
+
+    const {factor, x, y} = caret.transform;
+    const dy = last[1] - glyph[1];
+    if (!Number.isFinite(dy) || dy < glyph[3] || dy > 3 * glyph[3])
+        return null;
+
+    const split = range.findIndex(r => r[1] === last[1]);
+    const start = range[split];
+    if (start[0] > glyph[0])
+        return null;
+    for (const [i, rect] of range.entries()) {
+        const prev = range[i - 1];
+        if (rect.length !== 4 || !rect.every(Number.isFinite) || rect[2] <= 0 ||
+            rect[3] !== glyph[3] || rect[1] !== (i < split ? glyph[1] : last[1]) ||
+            (prev && i !== split && Math.abs(rect[0] - prev[0] - prev[2]) > 2 * factor))
+            return null;
+    }
+
+    const left = x + Math.round(start[0] / factor);
+    const top = y + Math.round(start[1] / factor);
+    const right = x + Math.round((last[0] + last[2]) / factor);
+    const width = right - left;
+    if (left < caret.fieldLeft || right > caret.fieldRight || top + caret.height > caret.fieldBottom ||
+        width < 1 || width > (length - split) * caret.height * 1.5)
+        return null;
+    const second = {x: left, y: top, width, height: caret.height};
+    if (!split)
+        return [second];
+    const line = nativeRange(caret, glyph, first, range[split - 1], split);
+    return line ? [line, second] : null;
+}
+
 export function overlayAnchor(caret, toolkit, precise) {
     if (!caret || caret.object)
         return caret;

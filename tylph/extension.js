@@ -761,10 +761,14 @@ export default class TylphExtension extends Extension {
                 ? this._overlay.estimateFontSizePx(caret, state.currentWord) : null;
             const needsWrap = displayFontPx && autoNative && caret.object &&
                 !this._overlay.fitsInline(suggestion.suffix, caret, displayFontPx);
+            const newComposition = this._inputHook.nativePreeditText !== suggestion.suffix;
             if ((useNative || needsWrap) && this._inputHook.showNativePreedit(suggestion.suffix)) {
-                this._overlay.hideGhost();
-                if (caret?.native)
+                if (newComposition) {
+                    this._overlay.hideGhost();
+                    this._browserCaret.refresh(12);
+                } else {
                     this._overlay.dimNative(caret);
+                }
                 suggestion.caret = caret;
                 this._currentSuggestion = suggestion;
                 return;

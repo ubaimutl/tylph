@@ -127,8 +127,11 @@ export class GhostOverlay {
         });
         this._pill.add_child(this._pillBadge);
 
-        this._nativeShade = new St.Widget({visible: false, reactive: false, can_focus: false});
-        Main.layoutManager.uiGroup.add_child(this._nativeShade);
+        this._nativeShades = Array.from({length: 2}, () => {
+            const shade = new St.Widget({visible: false, reactive: false, can_focus: false});
+            Main.layoutManager.uiGroup.add_child(shade);
+            return shade;
+        });
         Main.layoutManager.uiGroup.add_child(this._ghostBox);
         Main.layoutManager.uiGroup.add_child(this._pill);
 
@@ -283,7 +286,7 @@ export class GhostOverlay {
 
         const entering = !this._ghostBox.visible;
         const sameText = !entering && suffix === this._layout.get_text();
-        this._nativeShade.hide();
+        this.dimNative(null);
         const fg = caretRect.style?.foreground;
         this._layout.set_text(suffix, -1);
         this._layout.set_width(-1);
@@ -355,22 +358,28 @@ export class GhostOverlay {
     hideGhost() {
         this._ghostBox?.remove_transition('opacity');
         this._ghostBox?.hide();
-        this._nativeShade?.hide();
+        this.dimNative(null);
     }
 
     dimNative(caret) {
-        const bounds = this._caretBounds(caret);
-        const {x, y, width, height} = caret.native;
-        const background = caret.style.background;
-        const opacity = this._settings.get_int('ghost-opacity');
-        if (!bounds || !background || x + width > bounds.right || opacity >= 100)
-            return;
-        const inset = width > 2 ? 1 : 0;
-        this._nativeShade.set_style(`background-color: rgb(${background.join(',')});`);
-        this._nativeShade.opacity = Math.round(255 * (1 - opacity / 100));
-        this._nativeShade.set_position(x + inset, y);
-        this._nativeShade.set_size(width - inset, height);
-        this._nativeShade.show();
+        const bounds = caret?.native && this._caretBounds(caret);
+        const background = caret?.style?.background;
+        const opacity = bounds ? this._settings.get_int('ghost-opacity') : 100;
+        for (const [i, shade] of this._nativeShades.entries()) {
+            const line = caret?.native?.[i];
+            if (!line || !bounds || !background || opacity >= 100 ||
+                line.x < bounds.left || line.x + line.width > bounds.right ||
+                line.y < bounds.top || line.y + line.height > bounds.bottom) {
+                shade.hide();
+                continue;
+            }
+            const inset = line.y === caret.y && line.width > 2 ? 1 : 0;
+            shade.set_style(`background-color: rgb(${background.join(',')});`);
+            shade.opacity = Math.round(255 * (1 - opacity / 100));
+            shade.set_position(line.x + inset, line.y);
+            shade.set_size(line.width - inset, line.height);
+            shade.show();
+        }
     }
 
     showCorrectionPill(replacement, caretRect) {
@@ -480,8 +489,9 @@ export class GhostOverlay {
             this._monoFontNameId = 0;
         }
         this._trackFocusWindow(null);
-        this._nativeShade?.destroy();
-        this._nativeShade = null;
+        for (const shade of this._nativeShades)
+            shade.destroy();
+        this._nativeShades = [];
         this._ghostBox?.destroy();
         this._pill?.destroy();
         this._ghostBox = null;
