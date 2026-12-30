@@ -1,7 +1,12 @@
-import {advancePreview, confirmsPreview, partialNextWord} from '../tylph/engine/continuation.js';
+import {advancePreview, confirmsPreview, partialNextWord, suggestionDelay} from '../tylph/engine/continuation.js';
 import {WordTracker} from '../tylph/engine/wordTracker.js';
 
 export function testContinuation(equal) {
+    equal(suggestionDelay(Infinity, false), 135, 'first edit after a pause');
+    equal(suggestionDelay(70, true), 175, 'give the next word time to start');
+    equal(suggestionDelay(200, false), 255, 'avoid starting a preedit between steady keys');
+    equal(suggestionDelay(310, false), 350, 'bounded wait between slow keys');
+    equal(suggestionDelay(550, false), 135, 'a long pause resets the typing rhythm');
     const words = new WordTracker();
     const type = ch => {
         words.recordPendingTypedChar(ch);

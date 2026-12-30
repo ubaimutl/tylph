@@ -6,7 +6,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {matchingExclusion} from './engine/appExclusions.js';
 import {enabledLanguages, resolveLanguage} from './engine/languages.js';
 import {CaretTracker} from './engine/caretTracker.js';
-import {advancePreview, confirmsPreview, partialNextWord} from './engine/continuation.js';
+import {advancePreview, confirmsPreview, partialNextWord, suggestionDelay} from './engine/continuation.js';
 import {Predictor} from './engine/predictor.js';
 import {SpellChecker} from './engine/spellcheck.js';
 import {WordTracker} from './engine/wordTracker.js';
@@ -43,7 +43,7 @@ const NAV_KEYS = new Set([
 ]);
 
 const SPACE_ACCEPT_SETTLE_US = 85_000;
-const PREVIEW_TIMEOUT_MS = 45;
+const PREVIEW_TIMEOUT_MS = 115;
 
 function keyvalToChar(keyval) {
     const unicode = Clutter.keysym_to_unicode(keyval);
@@ -71,6 +71,8 @@ export default class TylphExtension extends Extension {
         this._currentCorrection = null;
         this._preview = null;
         this._evalTimerId = 0;
+        this._lastEditUs = 0;
+        this._showAfterUs = 0;
         this._typing = false;
 
         this._windowTracker = Shell.WindowTracker.get_default();
@@ -105,8 +107,7 @@ export default class TylphExtension extends Extension {
                     this._clearSuggestions();
                 const fontSizePx = this._overlay.estimateFontSizePx(this._caret.lastRawRect);
                 this._caret.onSurrounding(change, fontSizePx);
-                const confirmed = pending && change.inserted === pending && !this._tracker.hasPendingTypedChars;
-                this._scheduleEvaluate(confirmed && this._useNativePreedit() ? 1 : this._caret.settleMs);
+                this._scheduleEvaluate();
             },
             onContentTypeChanged: () => {
                 if (this._isBlockedField())
@@ -211,6 +212,8 @@ export default class TylphExtension extends Extension {
     }
 
     _resetTransientState() {
+        this._lastEditUs = 0;
+        this._showAfterUs = 0;
         this._typing = false;
         this._pendingInsertion = null;
         this._cancelEvaluate();
@@ -370,6 +373,12 @@ export default class TylphExtension extends Extension {
             return false;
         }
 
+        if (ch || keyval === Clutter.KEY_BackSpace) {
+            const interval = this._lastEditUs ? (nowUs - this._lastEditUs) / 1000 : Infinity;
+            this._showAfterUs = nowUs + 1000 * suggestionDelay(interval, ch === ' ');
+            this._lastEditUs = nowUs;
+        }
+
         if (keyval === Clutter.KEY_BackSpace) {
             this._typing = true;
             this._inputHook.clearNativePreedit();
@@ -520,9 +529,14 @@ export default class TylphExtension extends Extension {
         }
 
         if (ch) {
-            this._typing = true;
+            const previous = this._preview ?? this._currentSuggestion;
+            const finished = previous?.suffix === ch && previous.prefix === wordState.currentWord &&
+                wordState.isAtWordEnd && !wordState.hasSelection;
+            this._typing = !finished;
+            if (finished)
+                this._cancelEvaluate();
             const preview = this._tracker.hasSurrounding && !this._tracker.awaitingCommit &&
-                advancePreview(this._preview ?? this._currentSuggestion, wordState, ch);
+                advancePreview(previous, wordState, ch);
             const native = this._inputHook.nativePreeditText !== null || this._preview?.native;
             if (preview && (native || this._overlay.advanceGhost(preview.suffix))) {
                 if (native) {
@@ -624,13 +638,26 @@ export default class TylphExtension extends Extension {
             return;
         }
 
+        const now = GLib.get_monotonic_time();
+        const continuing = this._preview && !this._preview.native && now < this._preview.deadline;
+        if (!continuing && !this._currentSuggestion && now < this._showAfterUs) {
+            if (this._preview && !this._preview.native)
+                this._overlay.hideGhost();
+            this._scheduleEvaluate(Math.ceil((this._showAfterUs - now) / 1000));
+            return;
+        }
+
         const previous = this._preview ?? this._currentSuggestion;
-        this._preview = null;
         const state = this._tracker.getState();
         const autoNative = this._settings.get_string('rendering-mode') === 'auto' &&
             this._tracker.atBufferEnd && this._inputHook.hasNativePreeditSupport() &&
             ['gtk4', 'firefox'].includes(this._inputHook.getFocusedToolkit());
         const caret = this._getEstimatedCaret(state);
+        if (continuing && !caret && state.isAtWordEnd && !state.hasSelection) {
+            this._scheduleEvaluate(Math.ceil((this._preview.deadline - now) / 1000));
+            return;
+        }
+        this._preview = null;
         const useNative = this._useNativePreedit() || (autoNative && !caret);
         if (!useNative && !caret) {
             this._clearSuggestions();

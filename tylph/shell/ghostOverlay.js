@@ -11,7 +11,7 @@ import {fitFont, fontDescription} from '../engine/typography.js';
 
 const SHELL_MAJOR = Number.parseInt(Config.PACKAGE_VERSION, 10);
 const REVERT_PILL_MS = 3200;
-const GHOST_FADE_MS = 70;
+const GHOST_FADE_MS = 90;
 
 const MONOSPACE_APP_HINTS = [
     'org.gnome.texteditor',

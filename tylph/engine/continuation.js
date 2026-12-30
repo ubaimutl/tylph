@@ -28,3 +28,10 @@ export function partialNextWord(previous, prefix, allowPhrases) {
         return null;
     return {word: prefix + previous.suffix, suffix: previous.suffix, spaceSafe: false};
 }
+
+export function suggestionDelay(intervalMs, boundary) {
+    const minimum = boundary ? 175 : 135;
+    if (intervalMs >= 500)
+        return minimum;
+    return Math.max(minimum, Math.min(350, Math.round(intervalMs + 55)));
+}
