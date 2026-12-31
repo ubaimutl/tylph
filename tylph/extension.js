@@ -13,6 +13,7 @@ import {SpellChecker} from './engine/spellcheck.js';
 import {WordTracker} from './engine/wordTracker.js';
 import {BrowserCaret} from './shell/browserCaret.js';
 import {GhostOverlay} from './shell/ghostOverlay.js';
+import {isXwayland, XwaylandInput} from './shell/xwaylandInput.js';
 import {InputHook} from './shell/inputHook.js';
 import {PanelIndicator} from './shell/panelIndicator.js';
 
@@ -120,7 +121,7 @@ export default class TylphExtension extends Extension {
                 if (this._isBlockedField())
                     this._resetTransientState();
                 else {
-                    this._syncBrowserCaret();
+                    this._syncTextSources();
                     this._scheduleEvaluate(20);
                 }
             },
@@ -133,13 +134,15 @@ export default class TylphExtension extends Extension {
 
         this._predictor = new Predictor(`${this.path}/data`, {language: this._typingLanguage()});
         this._spellchecker = new SpellChecker(this._predictor);
+        this._xwayland = null;
         this._inputHook.install();
-        this._syncBrowserCaret();
+        this._syncTextSources();
 
         this._indicator = null;
         this._syncIndicator();
 
         this._settingsChangedId = this._settings.connect('changed', (_settings, key) => {
+            this._xwayland?.clear();
             if (key === 'show-panel-indicator') {
                 this._syncIndicator();
             } else if (['language', 'additional-languages', 'pack-revision'].includes(key)) {
@@ -148,16 +151,15 @@ export default class TylphExtension extends Extension {
             } else if (key === 'learning-reset') {
                 this._predictor.clearLearned();
                 this._clearSuggestions();
-            } else if (key === 'enabled' || key === 'excluded-apps') {
+            } else if (['enabled', 'excluded-apps', 'xwayland-enabled', 'inline-suggestions-enabled'].includes(key)) {
                 this._refreshFocusApp();
                 this._resetTransientState();
             } else if (key === 'rendering-mode' || key === 'browser-geometry-enabled') {
                 this._debug(`Rendering mode: ${this._settings.get_string('rendering-mode')}`);
                 this._clearSuggestions();
-                this._syncBrowserCaret();
+                this._syncTextSources();
                 this._scheduleEvaluate(15);
             } else if (
-                key === 'inline-suggestions-enabled' ||
                 key === 'next-word-predictions-enabled' ||
                 key === 'multi-word-phrases-enabled' ||
                 key === 'min-prefix-length' ||
@@ -192,6 +194,8 @@ export default class TylphExtension extends Extension {
         this._indicator?.destroy();
         this._indicator = null;
 
+        this._xwayland?.destroy();
+        this._xwayland = null;
         this._inputHook?.uninstall();
         this._inputHook = null;
         this._browserCaret.stop();
@@ -225,16 +229,31 @@ export default class TylphExtension extends Extension {
         this._pendingInsertion = null;
         this._cancelEvaluate();
         this._tracker.reset();
-        this._caret.reset(this._inputHook?.getFocusedToolkit());
+        const native = !this._exclusion && this._settings.get_boolean('enabled') &&
+            !isXwayland(global.display.focus_window);
+        this._caret.reset(native ? this._inputHook.getFocusedToolkit() : 'other');
         this._clearSuggestions();
         this._overlay.hidePill();
         this._browserCaret.invalidate();
-        this._syncBrowserCaret();
+        this._syncTextSources();
     }
 
-    _syncBrowserCaret() {
+    _syncTextSources() {
+        const win = global.display.focus_window;
+        const eligible = this._settings.get_boolean('enabled') && !this._exclusion;
+        const x11 = isXwayland(win);
+        if (this._settings.get_boolean('enabled') && this._settings.get_boolean('xwayland-enabled') &&
+            this._settings.get_boolean('inline-suggestions-enabled')) {
+            this._xwayland ??= new XwaylandInput(this._settings, this._overlay,
+                state => this._predictions(state, null, false), msg => this._debug(msg));
+            this._xwayland.focus(eligible && x11 && win.get_pid() > 0 ? win : null);
+        } else if (this._xwayland) {
+            this._xwayland.destroy();
+            this._xwayland = null;
+        }
+
         const enabled = this._settings.get_boolean('browser-geometry-enabled') &&
-            this._settings.get_boolean('enabled') && !this._exclusion &&
+            eligible && !x11 &&
             (!this._inputHook.hasFocus || !this._isBlockedField()) &&
             ['firefox', 'chromium'].includes(this._inputHook.getFocusedToolkit());
         this._browserCaret.focus(enabled ? global.display.focus_window?.get_pid() ?? 0 : 0);

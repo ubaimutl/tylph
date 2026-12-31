@@ -1,6 +1,7 @@
 import {testAppExclusions} from './appExclusions.js';
 import {testContinuation} from './continuation.js';
 import {testLanguages} from './languages.js';
+import {testXwayland, testXwaylandReads} from './xwayland.js';
 import {runGeometryTests} from './geometry.js';
 import GLib from 'gi://GLib';
 import {CaretTracker, isCaretRect} from '../tylph/engine/caretTracker.js';
@@ -203,6 +204,8 @@ equal(predictor.predictNextWord(['comment']).word, 'ça va', 'starter phrase');
 equal(predictor.predictNextWord(["s'il"]).word, 'vous', 'French ASCII apostrophe context');
 predictor.destroy();
 testLanguages(equal, data);
+testXwayland(equal);
+await testXwaylandReads(equal);
 testAppExclusions(equal);
 testContinuation(equal);
 print(`Passed ${checks} checks`);

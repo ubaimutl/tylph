@@ -383,19 +383,22 @@ export class GhostOverlay {
     }
 
     showCorrectionPill(replacement, caretRect) {
-        if (!replacement || !this._caretBounds(caretRect)) {
-            if (this._pillMode === 'correct')
-                this.hidePill();
-            return;
-        }
+        if (!replacement || !this.showCandidate(replacement, caretRect, 'Space', 'correct'))
+            this.hidePillIfMode('correct');
+    }
+
+    showCandidate(replacement, caretRect, hint, mode = 'candidate') {
+        if (!this._caretBounds(caretRect))
+            return false;
         this._clearRevertTimer();
-        this._pillMode = 'correct';
+        this._pillMode = mode;
         this._pill.remove_style_class_name('tylph-pill-revert');
         this._pill.add_style_class_name('tylph-pill-correct');
         this._pillText.text = replacement;
-        this._pillBadge.text = 'Space';
+        this._pillBadge.text = hint;
         this._pill.opacity = 255;
         this._positionPill(caretRect);
+        return true;
     }
 
     showRevertPill(originalWord, caretRect) {

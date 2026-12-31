@@ -227,6 +227,14 @@ export default class TylphPreferences extends ExtensionPreferences {
         });
         privacyPage.add(privacyGroup);
 
+        const xwaylandRow = new Adw.SwitchRow({
+            title: 'Suggestions in XWayland apps',
+            subtitle: 'Use IBus and accessibility to read up to 96 characters before the cursor. ' +
+                'Tylph does not learn from these fields. GNOME may leave toolkit accessibility enabled.',
+        });
+        settings.bind('xwayland-enabled', xwaylandRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        privacyGroup.add(xwaylandRow);
+
         const learnRow = new Adw.SwitchRow({
             title: 'Adapt from typing',
             subtitle: 'Store word and phrase counts on this device to improve suggestions',

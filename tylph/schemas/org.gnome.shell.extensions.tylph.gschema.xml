@@ -7,6 +7,20 @@
       <description>Master toggle for inline predictions and autocorrect.</description>
     </key>
 
+    <key name="xwayland-enabled" type="b">
+      <default>false</default>
+      <summary>Suggest words in XWayland apps using accessibility and IBus</summary>
+    </key>
+    <key name="tylph-xwayland-tab" type="as">
+      <default>['Tab']</default>
+    </key>
+    <key name="tylph-xwayland-right" type="as">
+      <default>['Right']</default>
+    </key>
+    <key name="tylph-xwayland-escape" type="as">
+      <default>['Escape']</default>
+    </key>
+
     <key name="inline-suggestions-enabled" type="b">
       <default>true</default>
       <summary>Enable inline predictive text</summary>
