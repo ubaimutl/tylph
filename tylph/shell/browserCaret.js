@@ -3,39 +3,11 @@ import GLib from 'gi://GLib';
 
 import {nativeLines, ParagraphOffsets, resolveBrowserCaret} from '../engine/placement.js';
 import {editorStyle} from '../engine/typography.js';
+import {call, openBus, registerEvent, senderPid} from './accessibility.js';
 
-const REGISTRY = 'org.a11y.atspi.Registry';
-const REGISTRY_PATH = '/org/a11y/atspi/registry';
 const EVENT = 'Object:TextCaretMoved';
 const WINDOW_COORDS = 1;
 const LAYOUT_DELAYS = [80, 190];
-
-function call(bus, name, path, iface, method, params, cancellable, timeout = 150) {
-    return new Promise((resolve, reject) => {
-        bus.call(name, path, iface, method, params, null, Gio.DBusCallFlags.NONE,
-            timeout, cancellable, (connection, result) => {
-                try {
-                    resolve(connection.call_finish(result).deepUnpack());
-                } catch (error) {
-                    reject(error);
-                }
-            });
-    });
-}
-
-function connect(address, cancellable) {
-    return new Promise((resolve, reject) => {
-        Gio.DBusConnection.new_for_address(address,
-            Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
-            null, cancellable, (_source, result) => {
-                try {
-                    resolve(Gio.DBusConnection.new_for_address_finish(result));
-                } catch (error) {
-                    reject(error);
-                }
-            });
-    });
-}
 
 export class BrowserCaret {
     constructor(onUpdate, nativeLength, prefixLength, log) {
@@ -78,9 +50,7 @@ export class BrowserCaret {
     }
 
     async _listen(cancel) {
-        const [address] = await call(Gio.DBus.session, 'org.a11y.Bus', '/org/a11y/bus',
-            'org.a11y.Bus', 'GetAddress', null, cancel, 1500);
-        const bus = await connect(address, cancel);
+        const bus = await openBus(cancel);
         if (cancel.is_cancelled()) {
             bus.close(null, null);
             return;
@@ -95,8 +65,7 @@ export class BrowserCaret {
                 if (offset > 0 || (sender === this._sender && path === this._target?.path))
                     this._measure(bus, sender, path, offset, cancel);
             });
-        await call(bus, REGISTRY, REGISTRY_PATH, REGISTRY, 'RegisterEvent',
-            new GLib.Variant('(sass)', [EVENT, [], '']), cancel, 1500);
+        await registerEvent(bus, EVENT, cancel);
     }
 
     _cancelRefresh() {
@@ -121,9 +90,7 @@ export class BrowserCaret {
     async _measure(bus, sender, path, offset, cancel, pass = 0) {
         const revision = this._revision;
         if (sender !== this._sender) {
-            const [pid] = await call(bus, 'org.freedesktop.DBus', '/org/freedesktop/DBus',
-                'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
-                new GLib.Variant('(s)', [sender]), cancel).catch(() => []);
+            const pid = await senderPid(bus, sender, cancel).catch(() => 0);
             if (pid !== this._pid || revision !== this._revision)
                 return;
             this._sender = sender;
