@@ -687,70 +687,11 @@ export default class TylphExtension extends Extension {
             return;
         }
 
-        const minPrefix = this._settings.get_int('min-prefix-length');
-        const suggestionsEnabled = this._settings.get_boolean('inline-suggestions-enabled');
-        const nextWordEnabled = this._settings.get_boolean('next-word-predictions-enabled');
-        const allowPhrases = this._settings.get_boolean('multi-word-phrases-enabled');
-        const autocorrectEnabled = this._settings.get_boolean('autocorrect-enabled');
+        const {suggestion, correction} = this._tracker.isDismissed(state)
+            ? {suggestion: null, correction: null}
+            : this._predictions(state, previous, this._inputHook.hasSurroundingText);
         const showPill = this._settings.get_boolean('autocorrect-show-pill');
         const spaceMode = this._settings.get_string('accept-key') === 'space';
-
-        let suggestion = null;
-        let correction = null;
-
-        if (!this._tracker.isDismissed(state)) {
-            if (state.currentWord && state.isPureWord) {
-                const isCommonPrefix = this._predictor.isCommonWordPrefix(state.currentWord);
-
-                if (suggestionsEnabled) {
-                    const belowMinimum = state.wordLength < minPrefix;
-                    const pred = belowMinimum
-                        ? nextWordEnabled && partialNextWord(previous, state.currentWord, allowPhrases)
-                        : this._predictor.predictCompletion(state.currentWord, state.prevWords,
-                            {minLength: minPrefix, allowPhrases});
-                    if (pred) {
-                        suggestion = {
-                            word: pred.word,
-                            suffix: pred.suffix,
-                            prefix: state.currentWord,
-                            isNextWord: false,
-                            fromNextWord: belowMinimum,
-                            spaceSafe: pred.spaceSafe,
-                            shownAtUs: GLib.get_monotonic_time(),
-                        };
-                    }
-                }
-
-                if (!suggestion &&
-                    autocorrectEnabled &&
-                    showPill &&
-                    this._inputHook.hasSurroundingText &&
-                    state.wordLength >= 3) {
-                    const corr = this._spellchecker.getLiveCorrectionPreview(
-                        state.currentWord,
-                        {isCommonPrefix},
-                    );
-                    if (corr && corr.replacement !== state.currentWord)
-                        correction = {word: state.currentWord, replacement: corr.replacement};
-                }
-            } else if (!state.currentWord && state.trailingSpace &&
-                suggestionsEnabled && nextWordEnabled && state.prevWords.length > 0) {
-                const next = this._predictor.predictNextWord(state.prevWords, {
-                    isSentenceStart: state.isSentenceStart,
-                    allowPhrases,
-                });
-                if (next) {
-                    suggestion = {
-                        word: next.word,
-                        suffix: next.suffix,
-                        prefix: '',
-                        isNextWord: true,
-                        spaceSafe: true,
-                        shownAtUs: GLib.get_monotonic_time(),
-                    };
-                }
-            }
-        }
 
         if (suggestion && this._currentSuggestion &&
             suggestion.word === this._currentSuggestion.word &&
@@ -803,6 +744,71 @@ export default class TylphExtension extends Extension {
             this._overlay.showCorrectionPill(correction.replacement, caret);
         else
             this._overlay.hidePillIfMode('correct');
+    }
+
+    _predictions(state, previous, allowCorrection) {
+        const minPrefix = this._settings.get_int('min-prefix-length');
+        const suggestionsEnabled = this._settings.get_boolean('inline-suggestions-enabled');
+        const nextWordEnabled = this._settings.get_boolean('next-word-predictions-enabled');
+        const allowPhrases = this._settings.get_boolean('multi-word-phrases-enabled');
+        const autocorrectEnabled = this._settings.get_boolean('autocorrect-enabled');
+        const showPill = this._settings.get_boolean('autocorrect-show-pill');
+
+        let suggestion = null;
+        let correction = null;
+
+        if (state.currentWord && state.isPureWord) {
+            const isCommonPrefix = this._predictor.isCommonWordPrefix(state.currentWord);
+
+            if (suggestionsEnabled) {
+                const belowMinimum = state.wordLength < minPrefix;
+                const pred = belowMinimum
+                    ? nextWordEnabled && partialNextWord(previous, state.currentWord, allowPhrases)
+                    : this._predictor.predictCompletion(state.currentWord, state.prevWords,
+                        {minLength: minPrefix, allowPhrases});
+                if (pred) {
+                    suggestion = {
+                        word: pred.word,
+                        suffix: pred.suffix,
+                        prefix: state.currentWord,
+                        isNextWord: false,
+                        fromNextWord: belowMinimum,
+                        spaceSafe: pred.spaceSafe,
+                        shownAtUs: GLib.get_monotonic_time(),
+                    };
+                }
+            }
+
+            if (!suggestion &&
+                autocorrectEnabled &&
+                showPill &&
+                allowCorrection &&
+                state.wordLength >= 3) {
+                const corr = this._spellchecker.getLiveCorrectionPreview(
+                    state.currentWord,
+                    {isCommonPrefix},
+                );
+                if (corr && corr.replacement !== state.currentWord)
+                    correction = {word: state.currentWord, replacement: corr.replacement};
+            }
+        } else if (!state.currentWord && state.trailingSpace &&
+            suggestionsEnabled && nextWordEnabled && state.prevWords.length > 0) {
+            const next = this._predictor.predictNextWord(state.prevWords, {
+                isSentenceStart: state.isSentenceStart,
+                allowPhrases,
+            });
+            if (next) {
+                suggestion = {
+                    word: next.word,
+                    suffix: next.suffix,
+                    prefix: '',
+                    isNextWord: true,
+                    spaceSafe: true,
+                    shownAtUs: GLib.get_monotonic_time(),
+                };
+            }
+        }
+        return {suggestion, correction};
     }
 
     _clearSuggestions() {
