@@ -24,7 +24,7 @@ const RENDERING_MODES = [
 export default class TylphPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
-        window.set_title('Tylph — Effortless typing on GNOME');
+        window.set_title('Tylph');
         window.set_default_size(600, 720);
 
         const generalPage = new Adw.PreferencesPage({
@@ -35,7 +35,7 @@ export default class TylphPreferences extends ExtensionPreferences {
 
         const coreGroup = new Adw.PreferencesGroup({
             title: 'Inline Predictive Text and Autocorrect',
-            description: 'Complete words and phrases while you type. All suggestions run on this device.',
+            description: 'Suggestions and spelling corrections stay on this device.',
         });
         generalPage.add(coreGroup);
 
