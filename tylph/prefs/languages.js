@@ -55,7 +55,7 @@ export function addLanguagePage(window, settings) {
     const local = dictionaries();
     const names = new Set([...BUNDLED, ...local.keys(), main]);
     const setup = new Adw.PreferencesGroup({title: 'Typing language',
-        description: 'Follow the desktop language or switch with an enabled keyboard layout. Unrecognized layouts use the desktop language.'});
+        description: 'Choose “Follow keyboard” to switch suggestions with your GNOME keyboard layout. Select a language to keep it fixed.'});
     page.add(setup);
     const active = new Adw.ComboRow({title: 'Use for typing', use_subtitle: true});
     const available = new Adw.ComboRow({title: 'Add a language', use_subtitle: true, enable_search: true});
@@ -83,8 +83,8 @@ export function addLanguagePage(window, settings) {
         rebuilding = true;
         const enabled = enabledLanguages(settings, main);
         const choice = settings.get_string('language').split('_')[0];
-        choices = ['system', 'auto', ...enabled];
-        active.model = Gtk.StringList.new(['System · ' + languageName(main), 'Follow keyboard',
+        choices = ['auto', 'system', ...enabled];
+        active.model = Gtk.StringList.new(['Follow keyboard', 'System · ' + languageName(main),
             ...enabled.map(languageName)]);
         active.selected = Math.max(0, choices.indexOf(choice));
         remaining = [...names].filter(code => !enabled.includes(code))
@@ -148,7 +148,7 @@ export function addLanguagePage(window, settings) {
                 remove.connect('clicked', () => {
                     pending.get(code)?.cancel();
                     if (settings.get_string('language').split('_')[0] === code)
-                        settings.set_string('language', 'system');
+                        settings.set_string('language', 'auto');
                     settings.set_strv('additional-languages', enabled.filter(x => x !== main && x !== code));
                 });
                 row.add_suffix(remove);

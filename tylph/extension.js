@@ -266,8 +266,12 @@ export default class TylphExtension extends Extension {
     }
 
     _typingLanguage() {
-        return resolveLanguage(this._settings.get_string('language'),
-            this._inputHook.currentInputSourceId, enabledLanguages(this._settings));
+        this._layoutName = this._inputHook.layoutName;
+        return resolveLanguage(this._settings.get_string('language'), this._inputHook.currentInputSourceId,
+            enabledLanguages(this._settings), {
+                shortName: this._layoutName,
+                multiple: this._inputHook.hasMultipleInputSources,
+            });
     }
 
     _syncLanguage(reload = false) {
@@ -357,6 +361,8 @@ export default class TylphExtension extends Extension {
         const keyval = event.get_key_symbol();
         if (PURE_MODIFIER_KEYS.has(keyval))
             return false;
+        if (this._layoutName !== this._inputHook.layoutName && this._syncLanguage())
+            this._resetTransientState();
         this._pendingInsertion = null;
         this._browserCaret.invalidate(true);
 

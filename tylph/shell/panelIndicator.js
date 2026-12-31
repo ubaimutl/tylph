@@ -82,7 +82,7 @@ class PanelIndicator extends PanelMenu.Button {
         const active = this._extension.activeLanguage;
         this._languageMenu.label.text = 'Language · ' + languageName(active);
         const choice = this._settings.get_string('language');
-        const options = [['system', 'System language'], ['auto', 'Follow keyboard'],
+        const options = [['auto', 'Follow keyboard'], ['system', 'System language'],
             ...enabledLanguages(this._settings).map(code => [code, languageName(code)])];
         for (const [code, title] of options) {
             const item = menu.addAction(title, () => this._settings.set_string('language', code));

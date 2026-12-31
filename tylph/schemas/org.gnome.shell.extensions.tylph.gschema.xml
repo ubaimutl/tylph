@@ -112,9 +112,9 @@
     </key>
 
     <key name="language" type="s">
-      <default>'system'</default>
+      <default>'auto'</default>
       <summary>Typing language</summary>
-      <description>Use the system language, follow enabled keyboard layouts with auto, or select a language code.</description>
+      <description>Follow GNOME keyboard changes with auto, use the desktop language with system, or keep a specific language selected.</description>
     </key>
 
     <key name="additional-languages" type="as">

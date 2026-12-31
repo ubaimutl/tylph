@@ -54,24 +54,24 @@ export function enabledLanguages(settings, main = mainLanguage()) {
     return [...new Set([main, ...codes.filter(Boolean)])];
 }
 
-export function resolveLanguage(choice, source, enabled) {
+const LAYOUT_LANGUAGES = new Map(Object.entries({
+    us: 'en', gb: 'en', au: 'en', ca: 'fr', at: 'de', ch: 'de', br: 'pt', latam: 'es',
+    ua: 'uk', se: 'sv', ara: 'ar', eg: 'ar', ir: 'fa', il: 'he', gr: 'el',
+    cz: 'cs', dk: 'da', in: 'hi', no: 'nb', jp: 'ja', kr: 'ko', cn: 'zh',
+    'ch+fr': 'fr', 'es+cat': 'ca',
+}));
+
+export function resolveLanguage(choice, source, enabled, {shortName, multiple = false} = {}) {
     const [main] = enabled;
     if (choice === 'system')
         return main;
     if (choice !== 'auto')
         return languageCode(choice) ?? main;
-    const [layout, variant] = source?.split('+') ?? [];
-    if (layout === 'ch' && variant === 'fr')
-        return enabled.includes('fr') ? 'fr' : main;
-    if (layout === 'es' && variant === 'cat')
-        return enabled.includes('ca') ? 'ca' : main;
-    const aliases = new Map(Object.entries({
-        us: 'en', gb: 'en', au: 'en', ca: 'fr', at: 'de', ch: 'de', br: 'pt', latam: 'es',
-        ua: 'uk', se: 'sv', ara: 'ar', eg: 'ar', ir: 'fa', il: 'he', gr: 'el',
-        cz: 'cs', dk: 'da', in: 'hi', no: 'nb', jp: 'ja', kr: 'ko', cn: 'zh',
-    }));
-    const code = aliases.get(layout) ?? languageCode(layout);
-    return enabled.includes(code) ? code : main;
+    const hint = languageCode(shortName?.replace(/[₀-₉]+$/, ''));
+    const layout = source?.split('+')[0];
+    const code = BUNDLED.includes(hint) ? hint :
+        LAYOUT_LANGUAGES.get(source) ?? LAYOUT_LANGUAGES.get(layout) ?? languageCode(layout);
+    return enabled.includes(code) || (multiple && BUNDLED.includes(code)) ? code : main;
 }
 
 export function dictionaries(locales = GLib.get_language_names(),

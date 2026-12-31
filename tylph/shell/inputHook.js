@@ -57,6 +57,7 @@ export class InputHook {
         this._purpose = 0;
         this._inputSourceManager = Keyboard.getInputSourceManager();
         this._sourceChangedId = 0;
+        this._keymapChangedId = 0;
         this._toolkitCache = new WeakMap();
         this._nativePreeditText = null;
         this._utf8Encoder = new TextEncoder();
@@ -75,7 +76,18 @@ export class InputHook {
     }
 
     get currentInputSourceId() {
-        return this._inputSourceManager?.currentSource?.id ?? null;
+        return this._inputSourceManager.currentSource?.id;
+    }
+
+    get layoutName() {
+        const {currentSource, keyboardManager} = this._inputSourceManager;
+        if (currentSource?.type === 'ibus')
+            return currentSource.shortName;
+        return keyboardManager?.shortName || currentSource?.shortName;
+    }
+
+    get hasMultipleInputSources() {
+        return Object.keys(this._inputSourceManager.inputSources).length > 1;
     }
 
     get nativePreeditText() {
@@ -190,13 +202,21 @@ export class InputHook {
             };
         });
         this._sourceChangedId = this._inputSourceManager.connect('current-source-changed',
-            () => this._callbacks.onInputSourceChanged(this.currentInputSourceId));
+            this._callbacks.onInputSourceChanged);
+        if (this._inputSourceManager.keyboardManager) {
+            this._keymapChangedId = this._inputSourceManager.connect('keymap-changed',
+                this._callbacks.onInputSourceChanged);
+        }
     }
 
     uninstall() {
         this._injections.clear();
         this._inputSourceManager.disconnect(this._sourceChangedId);
         this._sourceChangedId = 0;
+        if (this._keymapChangedId) {
+            this._inputSourceManager.disconnect(this._keymapChangedId);
+            this._keymapChangedId = 0;
+        }
         this.clearNativePreedit();
         this._consumedKeycodes.clear();
     }

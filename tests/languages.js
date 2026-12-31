@@ -9,6 +9,24 @@ export function testLanguages(equal, data) {
     equal(resolveLanguage('auto', 'us+intl', ['de', 'en']), 'en', 'layout variant');
     equal(resolveLanguage('auto', 'fr', ['de', 'en']), 'de', 'unselected layout');
     equal(resolveLanguage('auto', 'ara', ['de', 'ar']), 'ar', 'Arabic keyboard');
+    const keyboards = {multiple: true};
+    equal(resolveLanguage('auto', 'us', ['en', 'ar'], {shortName: 'ar', multiple: true}),
+        'ar', 'active Arabic keymap overrides a stale US source');
+    equal(resolveLanguage('auto', 'ara', ['en', 'ar'], {shortName: 'en', multiple: true}),
+        'en', 'active US keymap overrides a stale Arabic source');
+    equal(resolveLanguage('en', 'us', ['en', 'ar'], {shortName: 'ar', multiple: true}),
+        'en', 'a keymap change cannot override a fixed language');
+    equal(resolveLanguage('auto', 'ara', ['en'], keyboards), 'ar', 'Arabic works before adding it in Preferences');
+    equal(resolveLanguage('auto', 'ara+azerty', ['en'], keyboards), 'ar', 'Arabic variant');
+    equal(resolveLanguage('auto', 'dz+ar', ['en'], {...keyboards, shortName: 'ar₂'}),
+        'ar', 'numbered GNOME layout label');
+    equal(resolveLanguage('auto', 'ca+eng', ['fr'], {...keyboards, shortName: 'en'}),
+        'en', 'variant language takes precedence over layout country');
+    equal(resolveLanguage('auto', 'us', ['de']), 'de', 'one keyboard keeps desktop language');
+    equal(resolveLanguage('auto', 'unknown', ['fr'], keyboards), 'fr', 'unsupported keyboard falls back');
+    equal(resolveLanguage('auto', null, ['fr'], keyboards), 'fr', 'no current source during startup');
+    equal(resolveLanguage('system', 'ara', ['en', 'ar'], keyboards), 'en', 'system choice stays fixed');
+    equal(resolveLanguage('de', 'ara', ['en', 'de'], keyboards), 'de', 'manual choice stays fixed');
     equal(resolveLanguage('de_DE', 'us', ['en', 'de']), 'de', 'legacy choice');
     equal(parseWords('3\nbonjour/AB\nmerci 100\n42\nbonjour\n***'), ['bonjour', 'merci'], 'dictionary parsing');
 
@@ -23,6 +41,14 @@ export function testLanguages(equal, data) {
     const learnedPath = dir + '/learned.json';
     const p = new Predictor(data, {learnedPath});
     equal(p.language, mainLanguage(), 'initial system language');
+    const switchKeyboard = id => p.setLanguage(resolveLanguage('auto', id, ['en'], keyboards));
+    switchKeyboard('us');
+    equal(p.predictCompletion('tomor')?.word, 'tomorrow', 'English before switch');
+    switchKeyboard('ara');
+    equal(p.predictCompletion('ال', ['صباح'])?.word, 'الخير', 'Arabic completion after switch');
+    equal(p.predictNextWord(['صباح'])?.word, 'الخير', 'Arabic prediction after switch');
+    switchKeyboard('us');
+    equal(p.predictCompletion('tomor')?.word, 'tomorrow', 'English after switching back');
     for (const code of BUNDLED) {
         const [, bytes] = GLib.file_get_contents(`${data}/${code}.json`);
         const model = JSON.parse(new TextDecoder().decode(bytes));
